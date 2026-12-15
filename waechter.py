@@ -78,34 +78,83 @@ def datum_text(s):
     return txt
 
 
+# Gepäck-Regeln im günstigsten Tarif (Richtwerte 2026, Preise je Strecke, früh online gebucht).
+# Die echten Preise schwanken je nach Flug – im Buchungslink sieht man sie genau.
+GEPAECK = {
+    "Ryanair":   {"klein": "40×30×20", "trolley": "10 kg ca. 12–36 €", "koffer": "20 kg ca. 21–60 €", "trolley_ab": 12},
+    "Eurowings": {"klein": "40×30×25", "trolley": "8 kg ab ca. 18 €",   "koffer": "23 kg ab ca. 17 €", "trolley_ab": 18},
+    "Vueling":   {"klein": "40×30×20", "trolley": "10 kg ca. 10–59 €",  "koffer": "20 kg ab ca. 14 €", "trolley_ab": 10},
+}
+AIRLINE_CODES = {"FR": "Ryanair", "RK": "Ryanair", "EW": "Eurowings", "VY": "Vueling", "DE": "Condor",
+                 "LH": "Lufthansa", "V7": "Volotea", "U2": "easyJet", "W6": "Wizz Air", "IB": "Iberia",
+                 "UX": "Air Europa", "I2": "Iberia Express", "LX": "Swiss"}
+
+
+def airline_name(a):
+    name = a.get("airline") or "?"
+    return AIRLINE_CODES.get(name, name)
+
+
+def gepaeck_text(a):
+    """Liefert (Gepäck-Zeile, Mindest-Aufpreis für Trolley hin+zurück oder None)."""
+    name = airline_name(a)
+    g = next((v for k, v in GEPAECK.items() if k.lower() in name.lower()), None)
+    if not g:
+        return "🧳 Gepäck: kleine Tasche meist inkl., Trolley/Koffer je nach Tarif – im Link prüfen", None
+    return (f"🧳 Kleine Tasche ({g['klein']}) inkl.\n"
+            f"   Trolley {g['trolley']} · Koffer {g['koffer']} (je Strecke)"), 2 * g["trolley_ab"]
+
+
 def zeile(cfg, a, kurz=False):
     stadt = cfg["ziele"].get(a["nach"], a["nach"])
     ab = FLUGHAFEN_NAMEN.get(a["von"], a["von"])
-    ut = urlaubstage(a)
-    infos = [f"bis {ut} Urlaubstag{'e' if ut != 1 else ''}", a["airline"]]
-    if not a["direkt"]:
-        infos.append("mit Umstieg")
-    if a["gecacht"]:
-        infos.append("Preis bitte prüfen")
+    airline = airline_name(a)
     if kurz:
-        return f"• {a['preis']:.0f} € {stadt} ab {ab}: {datum_text(a['hin'])} → {datum_text(a['rueck'])}"
-    return (
-        f"{datum_text(a['hin'])} → {datum_text(a['rueck'])}\n"
-        f"ab {ab} · {' · '.join(infos)} · via {a['quelle']}"
-    )
+        return (f"• {a['preis']:.0f} € {stadt} ab {ab}: {datum_text(a['hin'])} → {datum_text(a['rueck'])}"
+                f" ({airline})\n  {a['link']}")
+    ut = urlaubstage(a)
+    naechte = (date.fromisoformat(a["rueck"][:10]) - date.fromisoformat(a["hin"][:10])).days
+    gep, aufpreis = gepaeck_text(a)
+    zeilen = [
+        f"🛫 Hin:      {datum_text(a['hin'])} ab {ab}",
+        f"🛬 Zurück: {datum_text(a['rueck'])}",
+        f"🌙 {naechte} Nächte · bis {ut} Urlaubstag{'e' if ut != 1 else ''}",
+        f"✈️ {airline} · {'Direktflug' if a['direkt'] else 'mit Umstieg'}",
+        gep,
+    ]
+    if aufpreis:
+        zeilen.append(f"💶 Mit Trolley ab ca. {a['preis'] + aufpreis:.0f} € gesamt")
+    if a["gecacht"]:
+        zeilen.append("⚠️ Preis kann ein paar Tage alt sein – bitte prüfen")
+    zeilen.append(f"🔗 {a['link']}")
+    zeilen.append(f"(gefunden über {a['quelle']})")
+    return "\n".join(zeilen)
 
 
 # ----------------------------------------------------------------------------
 # Benachrichtigung über ntfy (kostenlose Push-App)
 # ----------------------------------------------------------------------------
 
-def push(topic, titel, text, prio=3, link=None, tags=("airplane",)):
+def push(topic, titel, text, prio=3, link=None, tags=("airplane",), knoepfe=None):
+    """knoepfe: Liste von (Beschriftung, URL) – ntfy erlaubt max. 3 Knöpfe."""
     daten = {"topic": topic, "title": titel, "message": text, "priority": prio, "tags": list(tags)}
     if link:
         daten["click"] = link
-        daten["actions"] = [{"action": "view", "label": "Flug ansehen", "url": link}]
+        knoepfe = [("Zum Angebot", link)] + list(knoepfe or [])
+    if knoepfe:
+        daten["actions"] = [{"action": "view", "label": l[:40], "url": u} for l, u in knoepfe[:3]]
     r = requests.post("https://ntfy.sh/", json=daten, timeout=20)
     r.raise_for_status()
+
+
+def sammel_push(cfg, topic, titel, liste, prio=3):
+    """Mehrere Angebote in einer Nachricht – jedes mit Link, die Top 3 zusätzlich als Knopf."""
+    text = "\n".join(zeile(cfg, a, kurz=True) for a in liste[:10])
+    if len(liste) > 10:
+        text += f"\n… und {len(liste) - 10} weitere"
+    knoepfe = [(f"{a['preis']:.0f} € {cfg['ziele'].get(a['nach'], a['nach'])} {datum_text(a['hin'])[:9]}", a["link"])
+               for a in liste[:3]]
+    push(topic, titel, text, prio=prio, knoepfe=knoepfe)
 
 
 # ----------------------------------------------------------------------------
@@ -186,8 +235,7 @@ def main():
     if not zustand.get("gestartet"):
         zustand["gestartet"] = date.today().isoformat()
         if angebote:
-            text = "\n".join(zeile(cfg, a, kurz=True) for a in angebote[:15])
-            push(topic, f"Flug-Wächter gestartet: {len(angebote)} Deals gefunden", text, prio=3)
+            sammel_push(cfg, topic, f"Flug-Wächter gestartet: {len(angebote)} Deals gefunden", angebote)
         else:
             push(topic, "Flug-Wächter gestartet", "Gerade nichts unter dem Limit – ich melde mich.")
         prio, rest = [], []
@@ -203,10 +251,7 @@ def main():
 
     # Andere Städte: eine Sammel-Nachricht
     if rest:
-        text = "\n".join(zeile(cfg, a, kurz=True) for a in rest[:15])
-        if len(rest) > 15:
-            text += f"\n… und {len(rest) - 15} weitere"
-        push(topic, f"✈️ {len(rest)} neue Wochenend-Deals in Spanien", text, prio=3)
+        sammel_push(cfg, topic, f"✈️ {len(rest)} neue Wochenend-Deals in Spanien", rest)
 
     for a in neu:
         zustand["gemeldet"][schluessel(a)] = a["preis"]
