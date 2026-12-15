@@ -1,0 +1,67 @@
+# ==========================================================
+#  Flug-Wächter – Einstellungen
+#  Hier kannst du alles anpassen, ohne Code anzufassen.
+# ==========================================================
+
+# Maximaler Preis pro Person für Hin- UND Rückflug (in Euro)
+max_preis: 120
+
+# Zeitraum, in dem gesucht wird
+von_datum: "2027-01-01"
+bis_datum: "2027-12-31"
+
+# Abflughäfen
+#  STR = Stuttgart, FKB = Karlsruhe/Baden-Baden, FMM = Memmingen,
+#  FDH = Friedrichshafen, FRA = Frankfurt, HHN = Frankfurt-Hahn (Ryanair)
+abflughaefen: [STR, FKB, FMM, FDH, FRA, HHN]
+
+# Wochenend-Regel: Wochenende muss immer drin sein
+#  Hinflug Do, Fr oder Sa – Rückflug So oder Mo – mindestens 2 Nächte
+hinflug_tage: [Do, Fr, Sa]
+rueckflug_tage: [So, Mo]
+min_naechte: 2
+max_naechte: 4
+
+# Nur Direktflüge? (Umsteigen lohnt sich bei einem Wochenende selten)
+nur_direktfluege: true
+
+# Lieblingsziele: bekommen sofort einen eigenen Push + Google-Flights-Check
+prioritaet: [VLC, AGP]   # Valencia, Málaga
+
+# Knaller-Grenze: Alles darunter wird SOFORT einzeln gemeldet – egal welche Stadt
+sofort_melden_unter: 70
+
+# Alle Ziele auf dem spanischen Festland (Flughafen-Codes)
+ziele:
+  MAD: Madrid
+  BCN: Barcelona
+  VLC: Valencia
+  AGP: Málaga
+  SVQ: Sevilla
+  ALC: Alicante
+  BIO: Bilbao
+  RMU: Murcia
+  GRX: Granada
+  GRO: Girona (Barcelona)
+  REU: Reus (Barcelona/Tarragona)
+  CDT: Castellón
+  LEI: Almería
+  XRY: Jerez
+  SDR: Santander
+  SCQ: Santiago de Compostela
+  VGO: Vigo
+  LCG: A Coruña
+  OVD: Asturias
+  ZAZ: Zaragoza
+  VLL: Valladolid
+  EAS: San Sebastián
+  PNA: Pamplona
+  VIT: Vitoria
+  ODB: Córdoba
+  BJZ: Badajoz
+
+# Wie viele Google-Flights-Suchen pro Tag (SerpApi kostenlos = 250/Monat → 8/Tag)
+google_flights_pro_tag: 8
+
+# Erneut melden, wenn ein schon gemeldeter Flug um mindestens so viel billiger wird
+erneut_melden_ab_ersparnis: 5
